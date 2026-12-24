@@ -6,9 +6,9 @@ import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { ErrorText, Muted } from '@/components/Typography';
 import { fontSize, spacing } from '@/constants/theme';
+import { callFunction } from '@/lib/functions';
 import { hasCoachRights, useMembers } from '@/lib/members';
 import { useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
 import { useTeams, type MyTeam } from '@/lib/teams';
 import { Card } from './parts';
 
@@ -26,11 +26,7 @@ export function DeleteTeam({ team }: { team: MyTeam }) {
   const remove = useMutation({
     mutationFn: async () => {
       // A server function, so the team's photo files are removed too.
-      const { error } = await supabase.functions.invoke('delete-team', { body: { team_id: team.id } });
-      if (error) {
-        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
-        throw new Error(typeof body?.error === 'string' ? body.error : 'Couldn’t delete the team');
-      }
+      await callFunction('delete-team', { team_id: team.id }, 'Couldn’t delete the team');
     },
     onSuccess: async () => {
       // Close this screen first; the app then moves to your next team, or to

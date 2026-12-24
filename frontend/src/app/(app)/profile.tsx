@@ -1,8 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { DeleteAccount } from '@/components/account/DeleteAccount';
+import { EmailsCard } from '@/components/account/EmailsCard';
+import { NotificationsCard } from '@/components/account/NotificationsCard';
 import { Avatar } from '@/components/Avatar';
-import { Button } from '@/components/Button';
+import { Button, TextButton } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { TeamGlow } from '@/components/home/TeamGlow';
@@ -11,8 +15,10 @@ import { TabScrollView } from '@/components/TabScrollView';
 import { TextField } from '@/components/TextField';
 import { ErrorText, Headline, Label, Muted } from '@/components/Typography';
 import { fontSize, fontWeight, spacing, type Palette } from '@/constants/theme';
+import { useChangeAvatar, useMyProfile } from '@/lib/avatars';
 import { visibleAccent } from '@/lib/color';
 import type { ThemePreference } from '@/lib/deviceMemory';
+import { signOut } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useTeams } from '@/lib/teams';
@@ -35,6 +41,8 @@ export default function Profile() {
   const themePreference = useThemePreference();
 
   const user = session?.user;
+  const avatarPath = useMyProfile().data?.avatar_path;
+  const photo = useChangeAvatar();
   // The name lives in two places: the sign-in record (what this device has
   // at hand) and the profile teammates see. Both are updated together.
   const [name, setName] = useState<string>(user?.user_metadata?.name ?? '');
@@ -58,12 +66,31 @@ export default function Profile() {
     >
       <View style={styles.wrapper}>
         <View style={styles.heading}>
-          <Avatar name={name} color={accent} size={64} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change your photo"
+            disabled={photo.isPending}
+            onPress={() => photo.mutate('pick')}
+            style={({ pressed }) => (pressed || photo.isPending) && styles.pressed}
+          >
+            <Avatar name={name} path={avatarPath} color={accent} size={64} />
+          </Pressable>
           <View style={styles.headingText}>
             <Label>Profile</Label>
             <Headline numberOfLines={2}>{name || 'You'}</Headline>
           </View>
         </View>
+        <View style={styles.photoLinks}>
+          <TextButton
+            title={avatarPath ? 'Change photo' : 'Add a photo'}
+            disabled={photo.isPending}
+            onPress={() => photo.mutate('pick')}
+          />
+          {avatarPath ? (
+            <TextButton title="Remove photo" disabled={photo.isPending} onPress={() => photo.mutate('remove')} />
+          ) : null}
+        </View>
+        {photo.isError ? <ErrorText>Couldn’t change your photo: {photo.error.message}.</ErrorText> : null}
 
         <Card title="Name" hint="What teammates see on the leaderboard and the feed.">
           <SavedField
@@ -76,14 +103,7 @@ export default function Profile() {
           {rename.isError ? <ErrorText>Couldn’t save: {rename.error.message}.</ErrorText> : null}
         </Card>
 
-        <Card title="Email">
-          <Text selectable style={styles.value}>
-            {user.email}
-          </Text>
-          <Muted style={styles.small}>
-            You sign in with this. Changing it, and adding a school email, comes later.
-          </Muted>
-        </Card>
+        <EmailsCard />
 
         <Card title="Appearance" hint="Remembered on this device.">
           <Chips
@@ -121,22 +141,23 @@ export default function Profile() {
               </Pressable>
             );
           })}
-          <Muted style={styles.small}>
-            To leave a team, open Members on the Team tab. Joining another team from here comes
-            later.
-          </Muted>
+          <View style={styles.buttons}>
+            <View style={styles.grow}>
+              <Button title="Join a team" variant="secondary" onPress={() => router.push('/teams/join')} />
+            </View>
+            <View style={styles.grow}>
+              <Button title="New team" variant="secondary" onPress={() => router.push('/teams/create')} />
+            </View>
+          </View>
+          <Muted style={styles.small}>To leave a team, open Members on the Team tab.</Muted>
         </Card>
 
         <ChangePassword />
 
-        <Card title="Notifications">
-          <Muted style={styles.small}>
-            Not available yet. You’ll be able to choose what you’re told about (comments, reactions,
-            flags, reminders) here.
-          </Muted>
-        </Card>
+        <NotificationsCard accent={accent} />
 
-        <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+        <Button title="Sign out" variant="secondary" onPress={signOut} />
+        <DeleteAccount />
       </View>
     </TabScrollView>
   );
@@ -247,6 +268,10 @@ const makeStyles = (colors: Palette) =>
     },
     small: {
       fontSize: fontSize.sm,
+    },
+    photoLinks: {
+      flexDirection: 'row',
+      gap: spacing.xl,
     },
     grow: {
       flex: 1,

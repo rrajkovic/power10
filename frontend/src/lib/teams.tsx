@@ -28,6 +28,11 @@ export type MyTeam = {
   // How far back athletes may log a workout, and change or delete one.
   logWindow: WindowSetting;
   editWindow: WindowSetting;
+  // Whether members need an email from one of these domains.
+  requiresEmailDomain: boolean;
+  allowedDomains: string[];
+  // Set when you don't have one yet: the day you lose access without it.
+  graceUntil: string | null;
 };
 
 type TeamsState = {
@@ -47,7 +52,7 @@ const TeamsContext = createContext<TeamsState | null>(null);
 async function loadTeams(userId: string): Promise<MyTeam[]> {
   const { data, error } = await supabase
     .from('memberships')
-    .select('role, is_admin, teams(id, name, accent_primary, accent_secondary, time_zone, target_period, log_window, log_window_days, edit_window, edit_window_days)')
+    .select('role, is_admin, grace_until, teams(id, name, accent_primary, accent_secondary, time_zone, target_period, log_window, log_window_days, edit_window, edit_window_days, require_email_domain, allowed_domains)')
     .eq('user_id', userId)
     .order('joined_at');
 
@@ -78,6 +83,9 @@ async function loadTeams(userId: string): Promise<MyTeam[]> {
               window: membership.teams.edit_window,
               days: membership.teams.edit_window_days,
             },
+            requiresEmailDomain: membership.teams.require_email_domain,
+            allowedDomains: membership.teams.allowed_domains,
+            graceUntil: membership.grace_until,
           },
         ]
       : [],

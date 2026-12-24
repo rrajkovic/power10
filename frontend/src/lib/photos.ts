@@ -97,7 +97,7 @@ export async function readWorkoutPhotos(teamId: string, photos: WorkoutPhoto[]):
   return data;
 }
 
-function toBytes(base64: string): Uint8Array {
+export function toBytes(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);

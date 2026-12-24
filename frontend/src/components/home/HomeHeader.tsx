@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { OptionMenu } from '@/components/OptionMenu';
 import { fontSize, fontWeight, radius, spacing, type Palette } from '@/constants/theme';
+import { useMyProfile } from '@/lib/avatars';
 import { useSession } from '@/lib/session';
 import { useTeams } from '@/lib/teams';
 import { useThemedStyles } from '@/lib/theme';
@@ -12,6 +13,7 @@ import { useThemedStyles } from '@/lib/theme';
 export function HomeHeader({ accent }: { accent: string }) {
   const styles = useThemedStyles(makeStyles);
   const { session } = useSession();
+  const profile = useMyProfile();
   const { teams, currentTeam, selectTeam } = useTeams();
 
   return (
@@ -22,7 +24,7 @@ export function HomeHeader({ accent }: { accent: string }) {
         onPress={() => router.navigate('/profile')}
         hitSlop={8}
       >
-        <Avatar name={session?.user.user_metadata?.name} color={accent} size={40} />
+        <Avatar name={session?.user.user_metadata?.name} path={profile.data?.avatar_path} color={accent} size={40} />
       </Pressable>
 
       {teams.length > 1 ? (

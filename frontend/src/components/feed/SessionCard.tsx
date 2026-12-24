@@ -35,7 +35,7 @@ export function SessionCard({ session, accent, today, showVerification, detail =
   const body = (
     <>
       <View style={styles.header}>
-        <Avatar name={name} color={accent} size={40} />
+        <Avatar name={name} path={session.athlete?.avatar_path} color={accent} size={40} />
         <View style={styles.headerText}>
           <Text style={styles.name} numberOfLines={1}>
             {name}

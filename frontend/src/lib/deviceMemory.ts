@@ -92,3 +92,26 @@ export function rememberThemePreference(preference: ThemePreference): void {
     // Best effort: without it the app follows the phone.
   }
 }
+
+const INVITE_KEY = 'power10.invite';
+
+// An invite link that was opened but not used yet: you may have to sign up
+// before you can join.
+export function rememberInvite(invite: string): void {
+  try {
+    storage()?.setItem(INVITE_KEY, invite);
+  } catch {
+    // Best effort: the code can still be typed in.
+  }
+}
+
+// Returns the waiting invite, once.
+export function takeInvite(): string | null {
+  try {
+    const invite = storage()?.getItem(INVITE_KEY) ?? null;
+    if (invite) storage()?.removeItem(INVITE_KEY);
+    return invite;
+  } catch {
+    return null;
+  }
+}

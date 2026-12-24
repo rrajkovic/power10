@@ -17,7 +17,7 @@ const SESSION_FIELDS =
   'custom_label, logged_by, created_at, ' +
   'activity_type_id, intensity_id, ' +
   'activity:activity_types(name), intensity:intensities(name), ' +
-  'athlete:profiles!sessions_athlete_id_fkey(name), ' +
+  'athlete:profiles!sessions_athlete_id_fkey(name, avatar_path), ' +
   'photos:session_photos(storage_path), reactions(emoji, user_id), comments(count)';
 
 export type FeedSession = {
@@ -40,7 +40,7 @@ export type FeedSession = {
   intensity_id: string | null;
   activity: { name: string } | null;
   intensity: { name: string } | null;
-  athlete: { name: string } | null;
+  athlete: { name: string; avatar_path: string | null } | null;
   photos: { storage_path: string }[];
   reactions: { emoji: string; user_id: string }[];
   comments: { count: number }[];

@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { TodayNotice } from '@/components/calendar/TodayNotice';
+import { EmailNotice } from '@/components/home/EmailNotice';
 import { GoalCards } from '@/components/home/GoalCards';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { Leaderboard } from '@/components/home/Leaderboard';
@@ -25,6 +26,7 @@ export default function Home() {
       background={<TeamGlow primary={currentTeam.accentPrimary} secondary={currentTeam.accentSecondary} />}
       header={<HomeHeader accent={accent} />}
     >
+      <EmailNotice team={currentTeam} />
       <FlaggedNotice teamId={currentTeam.id} />
       <TodayNotice team={currentTeam} accent={accent} />
       <GoalCards key={currentTeam.id} team={currentTeam} accent={accent} />
