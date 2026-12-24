@@ -45,7 +45,7 @@ password comes from the `has_password()` function (it asks Supabase Auth), not a
 | Column | Meaning |
 |---|---|
 | name | Display name |
-| avatar_path | Profile picture (storage path) |
+| avatar_path | Profile picture: a file in the private `avatars` bucket, under the person's own folder. Teammates can open it |
 | created_at | |
 
 ### user_emails
@@ -69,6 +69,9 @@ Enforced by the database:
 Supabase Auth also keeps the primary email; this table mirrors it so the
 uniqueness check covers primary and secondary together.
 
+### email_codes
+The 6-digit code sent to confirm a second email. Only server code can read it.
+
 ### push_tokens
 | Column | Meaning |
 |---|---|
@@ -77,7 +80,13 @@ uniqueness check covers primary and secondary together.
 | platform | `ios` or `android` |
 
 ### notification_settings
-Which notification types (comments, reactions, …) a user has turned off.
+Which notification types (comments, reactions, workout checks, calendar reminders, nudges) a user has turned off.
+
+### notification_outbox
+Messages waiting to be sent, filled by triggers on comments, reactions and sessions, by `nudge()` and by the reminder job. The `background` Edge Function empties it. Only server code can read it.
+
+### nudges
+The last nudge per member, so nobody gets more than one in 24 hours.
 
 ---
 
@@ -88,7 +97,6 @@ Which notification types (comments, reactions, …) a user has turned off.
 |---|---|
 | name, logo | |
 | time_zone | Detected at creation, editable; decides each session's date |
-| week_start_day | Monday by default |
 | target_period | `week` (default), `two_weeks` or `month` |
 | require_email_domain | On/off |
 | allowed_domains | List, e.g. `upenn.edu`; subdomains are allowed automatically |
@@ -171,7 +179,7 @@ Lookup: the exact type + intensity rule if one exists, otherwise the type's defa
 | Column | Meaning |
 |---|---|
 | team, name | |
-| start_date, end_date | |
+| start_date, end_date | Two seasons of a team can't overlap (enforced) |
 
 ### targets
 The requirements and caps for a season (per target period).
@@ -278,6 +286,31 @@ The AI's work queue and log. Works the same whether OCR or an API reads the phot
 
 ---
 
+## Calculated on demand (database functions)
+
+Nothing below is stored; it's computed from `sessions` when asked. Weeks run
+Monday–Sunday in the team's time zone, rejected sessions never count, and
+targets apply to athletes only.
+
+| Function | Returns | Who |
+|---|---|---|
+| `team_period(team, kind, day)` | Start and end of the week / 2 weeks / month / season containing `day`, and its target and max (only when `kind` is the team's target period) | Members |
+| `leaderboard(team, kind, day)` | Everyone's credits, minutes, distance and session count in that period. Athletes always; coaches only if they logged | Members |
+| `my_type_progress(team, day)` | Your credits per activity type that has a requirement or cap | Members |
+| `target_summary(team, day)` | Athletes on target vs. total ("14 / 22") | Members |
+| `missed_target(team, day)` | Who missed the target, how far short, missing types, sorted furthest behind first | Coaches and admins |
+| `my_locked_teams()` | Teams you're locked out of, and which email they need | Yourself |
+| `locked_out_members(team)` | Members who ran out of time to add a school email | Admins |
+| `target_hit_rate(team)` | On target vs. total, per target period this season | Members |
+| `streaks(team)` | Target periods in a row on target, per athlete | Members |
+
+"On target" = total credits at least the target **and** every per-type
+minimum reached. A week's target is its override (taper/test weeks) if there
+is one, otherwise the season's target.
+
+New teams get a first season (today → same day next year) with a 12-credit
+weekly target and no max.
+
 ## Design choices
 
 1. **Deleting a type or intensity archives it.** It leaves the menus but old sessions keep it.
@@ -286,6 +319,6 @@ The AI's work queue and log. Works the same whether OCR or an API reads the phot
 4. **A group log creates one session per athlete**, linked by `group_log_id`, so each athlete appears normally in the feed, leaderboard and verification.
 5. **No sample/demo rows in real data.** A demo is its own team.
 6. **Calculated, not stored:** credit totals, target progress, leaderboards. They're SQL views/functions over `sessions`.
-7. **Membership changes go through functions**, not direct table writes: `create_team`, `join_team`, `set_member_role`, `set_member_admin`, `remove_member`, `leave_team`, `delete_team`, `reset_invite`, `review_session`. They enforce the role rules in DECISIONS.md.
+7. **Membership changes go through functions**, not direct table writes: `create_team`, `join_team`, `set_member_role`, `set_member_admin`, `remove_member`, `leave_team`, `delete_team`, `reset_invite`, `review_session`, `nudge`. Same for `add_season` and `update_event_series`, which change several rows at once. They enforce the role rules in DECISIONS.md.
 8. **Default credit rule:** every default activity type starts at 1 credit per 10 minutes; admins change it.
 9. **A coach who is turned back into an athlete stays an admin** until a coach removes that separately.
