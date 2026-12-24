@@ -1,4 +1,5 @@
 import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 
 // The link the app was opened with, if any (for example a notification that
 // points at the Feed). Read once, as early as possible: while the app is
@@ -20,4 +21,13 @@ export async function openingPath(): Promise<string> {
 // signing out and back in, the app starts on Home again.
 export function markOpeningPathUsed() {
   used = true;
+}
+
+// A link that opens the app on the join screen. On the web it's this site's
+// own address; phones use the app's scheme, or the website once there is one
+// (EXPO_PUBLIC_WEB_URL).
+export function inviteLink(code: string): string {
+  const site =
+    process.env.EXPO_PUBLIC_WEB_URL ?? (Platform.OS === 'web' ? globalThis.location?.origin : undefined);
+  return site ? `${site.replace(/\/$/, '')}/join/${code}` : Linking.createURL(`/join/${code}`);
 }

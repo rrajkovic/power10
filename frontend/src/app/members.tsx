@@ -11,10 +11,13 @@ import {
   hasCoachRights,
   useInvites,
   useMemberChange,
+  useLockedOutMembers,
   useMembers,
+  useSchoolEmails,
   type Member,
   type MemberChange,
 } from '@/lib/members';
+import { inviteLink } from '@/lib/openingLink';
 import { useSession } from '@/lib/session';
 import { useTeams, type MyTeam } from '@/lib/teams';
 import { useTheme, useThemedStyles } from '@/lib/theme';
@@ -22,14 +25,18 @@ import { useTheme, useThemedStyles } from '@/lib/theme';
 // The team's roster. Everyone can see it; admins can invite and remove
 // people, and coaches can change roles. Opened from the Team tab.
 export default function Members() {
+  const { currentTeam } = useTeams();
+  return currentTeam ? <Roster currentTeam={currentTeam} /> : null;
+}
+
+function Roster({ currentTeam }: { currentTeam: MyTeam }) {
   const styles = useThemedStyles(makeStyles);
   const { scheme } = useTheme();
   const { session } = useSession();
-  const { currentTeam } = useTeams();
-  const members = useMembers(currentTeam?.id);
+  const members = useMembers(currentTeam.id);
+  const schoolEmails = useSchoolEmails(currentTeam);
   const change = useMemberChange();
 
-  if (!currentTeam) return null;
   const accent = visibleAccent(currentTeam.accentPrimary, scheme);
   const all = members.data ?? [];
   const me = all.find((member) => member.id === session?.user.id);
@@ -47,6 +54,7 @@ export default function Members() {
           <MemberRow
             key={member.id}
             member={member}
+            schoolEmail={schoolEmails.data?.get(member.id)}
             team={currentTeam}
             accent={accent}
             isMe={member.id === me?.id}
@@ -80,6 +88,7 @@ export default function Members() {
         <>
           {list('Coaches', coaches)}
           {list('Athletes', athletes)}
+          <LockedOut team={currentTeam} busy={change.isPending} onChange={change.mutate} />
         </>
       )}
 
@@ -88,8 +97,11 @@ export default function Members() {
   );
 }
 
+const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
 function MemberRow({
   member,
+  schoolEmail,
   team,
   accent,
   isMe,
@@ -99,6 +111,8 @@ function MemberRow({
   onChange,
 }: {
   member: Member;
+  // Only filled in for admins, on teams that ask for one.
+  schoolEmail: string | undefined;
   team: MyTeam;
   accent: string;
   isMe: boolean;
@@ -136,11 +150,20 @@ function MemberRow({
         }}
         style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed]}
       >
-        <Avatar name={member.name} color={accent} size={36} />
-        <Text style={styles.name} numberOfLines={1}>
-          {member.name}
-          {isMe ? ' (you)' : ''}
-        </Text>
+        <Avatar name={member.name} path={member.avatarPath} color={accent} size={36} />
+        <View style={styles.nameBlock}>
+          <Text style={styles.rowName} numberOfLines={1}>
+            {member.name}
+            {isMe ? ' (you)' : ''}
+          </Text>
+          {iAmAdmin && member.graceUntil ? (
+            <Muted style={styles.small}>
+              Has until {day.format(new Date(member.graceUntil))} to add a school email
+            </Muted>
+          ) : schoolEmail ? (
+            <Muted style={styles.small}>{schoolEmail}</Muted>
+          ) : null}
+        </View>
         {member.isAdmin && !isCoach ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>Admin</Text>
@@ -201,6 +224,43 @@ function MemberRow({
   );
 }
 
+// People who lost access because they never added a school email. They get back
+// in by themselves as soon as they add one.
+function LockedOut({
+  team,
+  busy,
+  onChange,
+}: {
+  team: MyTeam;
+  busy: boolean;
+  onChange: (change: MemberChange) => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const locked = useLockedOutMembers(team);
+  if (!team.requiresEmailDomain || !locked.data?.length) return null;
+  return (
+    <View style={styles.card}>
+      <Label>Locked out ({locked.data.length})</Label>
+      <Muted style={styles.small}>
+        They never added a school email, so they can’t see the team and the team can’t see them. Adding
+        one lets them straight back in.
+      </Muted>
+      {locked.data.map((person) => (
+        <View key={person.user_id} style={styles.rowHeader}>
+          <Text style={styles.name} numberOfLines={1}>
+            {person.name || 'Unnamed'}
+          </Text>
+          <TextButton
+            title="Remove"
+            disabled={busy}
+            onPress={() => onChange({ kind: 'remove', teamId: team.id, memberId: person.user_id })}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // Invite codes, one for athletes and one for coaches.
 function Invites({
   team,
@@ -218,7 +278,8 @@ function Invites({
   const [resetting, setResetting] = useState<string | null>(null);
 
   async function share(role: 'athlete' | 'coach', code: string) {
-    const message = `Join ${team.name} on Power10${role === 'coach' ? ' as a coach' : ''}. Open the app, choose “Join a team” and enter the code ${code}`;
+    // The link opens the app (once it's installed); the code always works.
+    const message = `Join ${team.name} on Power10${role === 'coach' ? ' as a coach' : ''}: ${inviteLink(code)}\n\nOr open the app, choose “Join a team” and enter the code ${code}`;
     if (Platform.OS === 'web') {
       // Browsers copy; phones open the share sheet.
       await navigator.clipboard?.writeText(message).catch(() => {});
@@ -372,6 +433,15 @@ const makeStyles = (colors: Palette) =>
     },
     name: {
       flex: 1,
+      fontSize: fontSize.md,
+      fontWeight: fontWeight.semibold,
+      color: colors.text,
+    },
+    nameBlock: {
+      flex: 1,
+      gap: 2,
+    },
+    rowName: {
       fontSize: fontSize.md,
       fontWeight: fontWeight.semibold,
       color: colors.text,

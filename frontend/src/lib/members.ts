@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { matchesDomains } from './emails';
 import { progressKey } from './progress';
 import { supabase } from './supabase';
-import { useTeams, type MemberRole } from './teams';
+import { useTeams, type MemberRole, type MyTeam } from './teams';
 
 // The team's roster and invite codes.
 //
@@ -15,6 +16,9 @@ export type Member = {
   role: MemberRole;
   isAdmin: boolean;
   joinedAt: string;
+  avatarPath: string | null;
+  // Set while they still have to add a school email: when they lose access.
+  graceUntil: string | null;
 };
 
 const membersKey = ['members'] as const;
@@ -26,7 +30,7 @@ export function useMembers(teamId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('memberships')
-        .select('user_id, role, is_admin, joined_at, profiles(name)')
+        .select('user_id, role, is_admin, joined_at, grace_until, profiles(name, avatar_path)')
         .eq('team_id', teamId!)
         .order('joined_at');
       if (error) throw error;
@@ -37,8 +41,55 @@ export function useMembers(teamId: string | undefined) {
           role: row.role,
           isAdmin: row.is_admin,
           joinedAt: row.joined_at,
+          avatarPath: row.profiles?.avatar_path ?? null,
+          graceUntil: row.grace_until,
         }),
       );
+    },
+  });
+}
+
+// Members' confirmed school emails, by person. Admins only, and only addresses
+// that match the team's own domains: never someone's personal email.
+export function useSchoolEmails(team: MyTeam) {
+  return useQuery({
+    queryKey: [...membersKey, 'school_emails', team.id, team.allowedDomains],
+    enabled: team.isAdmin && team.requiresEmailDomain,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('user_emails')
+        .select('user_id, email')
+        .not('verified_at', 'is', null);
+      if (error) throw error;
+      return new Map(
+        data
+          .filter((row) => matchesDomains(row.email, team.allowedDomains))
+          .map((row) => [row.user_id, row.email]),
+      );
+    },
+  });
+}
+
+// Members who lost access because they never added a school email. Admins only.
+export function useLockedOutMembers(team: MyTeam) {
+  return useQuery({
+    queryKey: [...membersKey, 'locked_out', team.id],
+    enabled: team.isAdmin && team.requiresEmailDomain,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('locked_out_members', { team: team.id });
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+// Coach or admin: remind someone who hasn't hit the target yet.
+export function useNudge() {
+  return useMutation({
+    mutationFn: async ({ teamId, memberId }: { teamId: string; memberId: string }) => {
+      const { data, error } = await supabase.rpc('nudge', { team: teamId, member: memberId });
+      if (error) throw error;
+      return data as 'sent' | 'recent' | 'unreachable';
     },
   });
 }
