@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { LogWorkoutAccessory, LogWorkoutFloatingButton } from '@/components/LogWorkoutButton';
 import { useLiveUpdates } from '@/lib/feed';
 import { markOpeningPathUsed, openingPath } from '@/lib/openingLink';
+import { followNotificationTaps, usePushStatus } from '@/lib/push';
 import { useTeams } from '@/lib/teams';
 
 // Links that should open their own tab instead of Home.
@@ -18,6 +19,8 @@ export default function AppLayout() {
   const { currentTeam } = useTeams();
   // Reload the feed and totals when a teammate logs, comments or reacts.
   useLiveUpdates(currentTeam?.id);
+  // Keep this phone registered for notifications, if you allowed them.
+  usePushStatus();
 
   // Native tabs always start on their first tab (Team) and ignore the usual
   // "anchor" setting, so open Home ourselves whenever you enter the app.
@@ -26,15 +29,19 @@ export default function AppLayout() {
   // even if you had to sign in first.
   useEffect(() => {
     let cancelled = false;
+    let stopFollowing = () => {};
     (async () => {
       const path = await openingPath();
       if (cancelled) return;
       markOpeningPathUsed();
       // (Typed as a plain string because the path is only known at run time.)
       router.replace(TAB_PATHS.includes(path) ? (`/${path}` as '/feed') : '/');
+      // After landing, so a tapped notification opens on top.
+      stopFollowing = followNotificationTaps();
     })();
     return () => {
       cancelled = true;
+      stopFollowing();
     };
   }, []);
 

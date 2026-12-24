@@ -4,6 +4,7 @@ import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { ErrorText, Muted, Title } from '@/components/Typography';
 import { useSession } from '@/lib/session';
+import { signOut } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 
 // Shown to signed-in users who must set a password first:
@@ -67,7 +68,7 @@ export default function SetPassword() {
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       <Button title="Save password" onPress={handleSave} loading={loading} />
-      <TextButton title="Sign out" onPress={() => supabase.auth.signOut()} />
+      <TextButton title="Sign out" onPress={signOut} />
     </Screen>
   );
 }
