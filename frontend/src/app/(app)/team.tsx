@@ -9,10 +9,14 @@ import { PeriodNavigator } from '@/components/home/Leaderboard';
 import { SegmentedBar } from '@/components/home/SegmentedBar';
 import { TeamGlow } from '@/components/home/TeamGlow';
 import { NeedsReview } from '@/components/review/NeedsReview';
+import { SmallButton } from '@/components/settings/parts';
 import { TabScrollView } from '@/components/TabScrollView';
+import { HitRate } from '@/components/team/HitRate';
+import { Streaks } from '@/components/team/Streaks';
 import { Headline, Label, Muted } from '@/components/Typography';
 import { fontSize, fontWeight, radius, spacing, type Palette } from '@/constants/theme';
 import { visibleAccent } from '@/lib/color';
+import { useNudge } from '@/lib/members';
 import {
   addDays,
   formatMetric,
@@ -29,6 +33,9 @@ export default function Team() {
   const styles = useThemedStyles(makeStyles);
   const { scheme } = useTheme();
   const { currentTeam } = useTeams();
+  const summary = useTargetSummary(currentTeam?.id);
+  // Without a target there's nothing to hit, so no hit rate or streaks.
+  const hasTarget = (summary.data?.on_target ?? null) !== null;
 
   if (!currentTeam) return null;
   const accent = visibleAccent(currentTeam.accentPrimary, scheme);
@@ -45,6 +52,12 @@ export default function Team() {
       <ComingUp team={currentTeam} accent={accent} />
       <OnTarget key={currentTeam.id} team={currentTeam} accent={accent} />
       <NeedsReview team={currentTeam} />
+      {hasTarget ? (
+        <>
+          <HitRate key={`hit-rate-${currentTeam.id}`} team={currentTeam} accent={accent} />
+          <Streaks key={`streaks-${currentTeam.id}`} team={currentTeam} accent={accent} />
+        </>
+      ) : null}
       <View style={styles.settingsLink}>
         <Button title="Members" variant="secondary" onPress={() => router.push('/members')} />
         <Muted style={styles.small}>
@@ -61,9 +74,6 @@ export default function Team() {
           </Muted>
         </View>
       ) : null}
-      <Muted style={styles.comingSoon}>
-        Coming next here: the season’s hit rate, and streaks.
-      </Muted>
     </TabScrollView>
   );
 }
@@ -91,8 +101,8 @@ function OnTarget({ team, accent }: { team: MyTeam; accent: string }) {
         end={period.data?.period_end}
         isCurrent={isCurrent}
         noPeriod={false}
-        onPrevious={() => period.data && setDay(addDays(period.data.period_start, -1))}
-        onNext={() => period.data && setDay(addDays(period.data.period_end, 1))}
+        onPrevious={period.data ? () => setDay(addDays(period.data!.period_start, -1)) : undefined}
+        onNext={period.data && !isCurrent ? () => setDay(addDays(period.data!.period_end, 1)) : undefined}
       />
 
       {onTarget === null ? (
@@ -121,7 +131,7 @@ function OnTarget({ team, accent }: { team: MyTeam; accent: string }) {
           ) : (
             missed.data?.map((row) => (
               <View key={row.user_id} style={styles.row}>
-                <Avatar name={row.name} color={accent} size={32} />
+                <Avatar name={row.name} path={row.avatar_path} color={accent} size={32} />
                 <View style={styles.rowText}>
                   <Text style={styles.name}>{row.name || 'Unnamed'}</Text>
                   {row.missing_types.length ? (
@@ -133,12 +143,34 @@ function OnTarget({ team, accent }: { team: MyTeam; accent: string }) {
                     ? 'No sessions'
                     : `${formatMetric('credits', row.short_by)} ${isCurrent ? 'to go' : 'short'}`}
                 </Text>
+                {isCurrent ? <Nudge teamId={team.id} memberId={row.user_id} name={row.name} /> : null}
               </View>
             ))
           )}
         </View>
       ) : null}
     </View>
+  );
+}
+
+const NUDGE_RESULTS = {
+  sent: 'Nudged ✓',
+  recent: 'Nudged today',
+  unreachable: 'No phone yet',
+} as const;
+
+// Sends a reminder to one athlete's phone, at most once a day.
+function Nudge({ teamId, memberId, name }: { teamId: string; memberId: string; name: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const nudge = useNudge();
+  if (nudge.data) return <Muted style={styles.small}>{NUDGE_RESULTS[nudge.data]}</Muted>;
+  return (
+    <SmallButton
+      title={nudge.isError ? 'Try again' : 'Nudge'}
+      label={`Nudge ${name || 'this athlete'}`}
+      disabled={nudge.isPending}
+      onPress={() => nudge.mutate({ teamId, memberId })}
+    />
   );
 }
 
@@ -202,9 +234,5 @@ const makeStyles = (colors: Palette) =>
     settingsLink: {
       gap: spacing.sm,
       paddingHorizontal: spacing.xl,
-    },
-    comingSoon: {
-      paddingHorizontal: spacing.xl,
-      fontSize: fontSize.sm,
     },
   });

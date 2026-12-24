@@ -100,9 +100,10 @@ function TeamPeriodCard({ team, accent }: { team: MyTeam; accent: string }) {
   const meters = athletes.reduce((sum, row) => sum + row.distance_meters, 0);
   const average = athletes.length ? minutes / athletes.length : 0;
 
-  // The team goal: everyone's target added up.
+  // The team goal: everyone's target added up. None without a target or
+  // before the first athlete joins.
   const target = period.data?.target ?? null;
-  const goal = target !== null ? target * athletes.length : null;
+  const goal = target && athletes.length ? target * athletes.length : null;
   const percent = goal ? Math.round((credits / goal) * 100) : null;
 
   return (

@@ -5,12 +5,14 @@ import { TextButton } from '@/components/Button';
 import { OptionMenu, type MenuOption } from '@/components/OptionMenu';
 import { Label, Muted } from '@/components/Typography';
 import { fontSize, fontWeight, monoFont, spacing, type Palette } from '@/constants/theme';
+import { todayInTimeZone } from '@/lib/logging';
 import {
   addDays,
   formatMetric,
   metricValue,
   periodLabel,
   useLeaderboard,
+  useSeasons,
   useTeamPeriod,
   type LeaderboardRow,
   type Metric,
@@ -49,6 +51,26 @@ export function Leaderboard({ team, accent }: { team: MyTeam; accent: string }) 
 
   const period = useTeamPeriod(team.id, kind, day);
   const board = useLeaderboard(team.id, kind, day);
+
+  // Weeks and months follow each other; seasons can have gaps in between.
+  const seasons = useSeasons(team.id, kind === 'season');
+  const today = todayInTimeZone(team.timeZone);
+  const from = period.data?.period_start ?? day ?? today;
+  const earlier = seasons.data?.filter((s) => s.end_date < from).at(-1);
+  const later = seasons.data?.find((s) => s.start_date > from && s.start_date <= today);
+  const step =
+    kind === 'season'
+      ? {
+          previous: earlier && (() => setDay(earlier.start_date)),
+          next: later && (() => setDay(later.start_date)),
+        }
+      : {
+          previous: period.data ? () => setDay(addDays(period.data!.period_start, -1)) : undefined,
+          next:
+            period.data && !period.data.is_current
+              ? () => setDay(addDays(period.data!.period_end, 1))
+              : undefined,
+        };
 
   const periods: MenuOption<PeriodKind>[] = [
     { value: 'week', label: 'Week' },
@@ -97,8 +119,8 @@ export function Leaderboard({ team, accent }: { team: MyTeam; accent: string }) 
         end={period.data?.period_end}
         isCurrent={period.data?.is_current ?? true}
         noPeriod={period.isSuccess && !period.data}
-        onPrevious={() => period.data && setDay(addDays(period.data.period_start, -1))}
-        onNext={() => period.data && setDay(addDays(period.data.period_end, 1))}
+        onPrevious={step.previous}
+        onNext={step.next}
       />
 
       {board.isPending ? (
@@ -167,8 +189,9 @@ export function PeriodNavigator({
   end: string | undefined;
   isCurrent: boolean;
   noPeriod: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
+  // Left out = there's nothing there to go to.
+  onPrevious: (() => void) | undefined;
+  onNext: (() => void) | undefined;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -177,10 +200,10 @@ export function PeriodNavigator({
         accessibilityRole="button"
         accessibilityLabel="Previous period"
         onPress={onPrevious}
-        disabled={!start}
+        disabled={!onPrevious}
         hitSlop={12}
       >
-        <Text style={[styles.arrow, !start && styles.arrowDisabled]}>‹</Text>
+        <Text style={[styles.arrow, !onPrevious && styles.arrowDisabled]}>‹</Text>
       </Pressable>
       <View style={styles.periodText}>
         <Text style={styles.periodLabel}>
@@ -192,10 +215,10 @@ export function PeriodNavigator({
         accessibilityRole="button"
         accessibilityLabel="Next period"
         onPress={onNext}
-        disabled={isCurrent || !end}
+        disabled={!onNext}
         hitSlop={12}
       >
-        <Text style={[styles.arrow, (isCurrent || !end) && styles.arrowDisabled]}>›</Text>
+        <Text style={[styles.arrow, !onNext && styles.arrowDisabled]}>›</Text>
       </Pressable>
     </View>
   );
@@ -242,7 +265,7 @@ function LeaderRow({
   return (
     <View style={[styles.row, isMe && styles.rowMe]}>
       <Text style={styles.rank}>{String(rank).padStart(2, '0')}</Text>
-      <Avatar name={row.name} color={accent} size={32} />
+      <Avatar name={row.name} path={row.avatar_path} color={accent} size={32} />
       <View style={styles.middle}>
         <View style={styles.nameLine}>
           <Text style={styles.name} numberOfLines={1}>
