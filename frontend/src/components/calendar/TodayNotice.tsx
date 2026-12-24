@@ -11,8 +11,7 @@ import { EventRow } from './EventRow';
 // On Home: what's on the calendar today, and a test or race tomorrow, so
 // nobody has to open the Calendar tab to find out. Hidden on an empty day.
 //
-// This is the in-app stand-in for reminders until the app can send
-// notifications.
+// Phones also get a reminder the evening before, if notifications are on.
 export function TodayNotice({ team, accent }: { team: MyTeam; accent: string }) {
   const styles = useThemedStyles(makeStyles);
   const today = todayInTimeZone(team.timeZone);

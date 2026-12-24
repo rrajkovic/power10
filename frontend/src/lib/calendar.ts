@@ -198,7 +198,11 @@ function randomUuid(): string {
 
 type SaveEvent =
   | { teamId: string; userId: string; eventId: null; values: EventValues; repeat: Repeat }
-  | { eventId: string; values: EventValues };
+  // `series`: also change a repeating event's other days. Moving the date
+  // moves them by as many days.
+  | { eventId: string; values: EventValues; series: SeriesScope };
+
+export type SeriesScope = 'one' | 'later' | 'all';
 
 export function useSaveEvent() {
   const queryClient = useQueryClient();
@@ -215,6 +219,21 @@ export function useSaveEvent() {
         activity_type_id: v.kind === 'workout' ? v.activityTypeId : null,
         intensity_id: v.kind === 'workout' ? v.intensityId : null,
       };
+      if (save.eventId !== null && save.series !== 'one') {
+        const { error } = await supabase.rpc('update_event_series', {
+          event: save.eventId,
+          whole_series: save.series === 'all',
+          new_kind: row.kind,
+          new_title: row.title,
+          new_date: row.event_date,
+          new_description: row.description ?? undefined,
+          new_start_time: row.start_time ?? undefined,
+          new_activity_type_id: row.activity_type_id ?? undefined,
+          new_intensity_id: row.intensity_id ?? undefined,
+        });
+        if (error) throw error;
+        return;
+      }
       if (save.eventId !== null) {
         const { error } = await supabase.from('calendar_events').update(row).eq('id', save.eventId);
         if (error) throw error;
@@ -291,12 +310,15 @@ export function monthGrid(month: string): string[] {
   return Array.from({ length: cells }, (_, i) => addDays(start, i));
 }
 
-// "Wed, Oct 14"
+// "Wed, Oct 14", or "Wed, Oct 14, 2027" when it isn't this year.
 export function longDay(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
-  return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(
-    new Date(y, m - 1, d),
-  );
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: y === new Date().getFullYear() ? undefined : 'numeric',
+  }).format(new Date(y, m - 1, d));
 }
 
 // '06:30:00' → '6:30 AM'

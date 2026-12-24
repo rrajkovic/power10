@@ -25,6 +25,7 @@ import {
   type CalendarEvent,
   type EventKind,
   type Repeat,
+  type SeriesScope,
 } from '@/lib/calendar';
 import { addDays } from '@/lib/progress';
 import { formatDuration, todayInTimeZone, useLoggingOptions, useTeamAthletes } from '@/lib/logging';
@@ -45,6 +46,12 @@ const REPEATS: { value: Repeat['every']; label: string }[] = [
   { value: 'day', label: 'Every day' },
   { value: 'week', label: 'Every week' },
   { value: 'two_weeks', label: 'Every 2 weeks' },
+];
+
+const SCOPES: { value: SeriesScope; label: string }[] = [
+  { value: 'one', label: 'Only this one' },
+  { value: 'later', label: 'This and later' },
+  { value: 'all', label: 'All of them' },
 ];
 
 function close() {
@@ -289,6 +296,8 @@ function EventForm({
   const [description, setDescription] = useState(event?.description ?? '');
   const [activityTypeId, setActivityTypeId] = useState<string | null>(event?.activity_type_id ?? null);
   const [intensityId, setIntensityId] = useState<string | null>(event?.intensity_id ?? null);
+  // For a repeating event: which of its days to change.
+  const [series, setSeries] = useState<SeriesScope>('one');
   const [tried, setTried] = useState(false);
 
   const titleError = !title.trim() ? 'Give it a name' : null;
@@ -310,7 +319,7 @@ function EventForm({
     };
     save.mutate(
       event
-        ? { eventId: event.id, values }
+        ? { eventId: event.id, values, series: event.series_id ? series : 'one' }
         : { eventId: null, teamId: team.id, userId: session.user.id, values, repeat },
       { onSuccess: onDone },
     );
@@ -318,6 +327,19 @@ function EventForm({
 
   return (
     <View style={styles.sections}>
+      {event?.series_id ? (
+        <View style={styles.field}>
+          <Label>Change</Label>
+          <Chips options={SCOPES} value={series} onChange={(value) => value && setSeries(value)} accent={accent} />
+          {series !== 'one' ? (
+            <Muted style={styles.small}>
+              Everything below is saved on each of them. If you move the date, the others move by as many
+              days.
+            </Muted>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={styles.field}>
         <Label>What is it</Label>
         <Chips options={KINDS} value={kind} onChange={(value) => value && setKind(value)} accent={accent} />
@@ -356,8 +378,8 @@ function EventForm({
               />
               <Muted style={styles.small}>
                 Adds {dates.length} {dates.length === 1 ? 'event' : 'events'}
-                {dates.length >= MAX_REPEATS ? ` (the most one series can have)` : ''}. Each can be
-                changed or removed on its own afterwards.
+                {dates.length >= MAX_REPEATS ? ` (the most one series can have)` : ''}. Afterwards
+                you can change or remove one of them, or all of them at once.
               </Muted>
             </>
           ) : null}
