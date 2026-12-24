@@ -22,11 +22,14 @@ export function Card({ title, hint, children }: { title: string; hint?: string; 
 // A small text button inside a row ("Save", "Archive", "Add").
 export function SmallButton({
   title,
+  label = title,
   onPress,
   disabled = false,
   quiet = false,
 }: {
   title: string;
+  // What a screen reader says, when the title alone isn't clear.
+  label?: string;
   onPress: () => void;
   disabled?: boolean;
   // Less prominent, for actions like Archive.
@@ -36,7 +39,7 @@ export function SmallButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}

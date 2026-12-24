@@ -1,12 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import { Chips } from '@/components/Chips';
-import { Muted } from '@/components/Typography';
-import { fontSize, spacing } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { visibleAccent } from '@/lib/color';
-import { isDate, parseCredits, seasonWrites, targetWrites, teamWrites } from '@/lib/settings';
+import { parseCredits, targetWrites, teamWrites } from '@/lib/settings';
 import type { MyTeam, TargetPeriod } from '@/lib/teams';
 import { useTheme } from '@/lib/theme';
 import { Card, SavedField } from './parts';
+import { SeasonsCard } from './SeasonsCard';
 import { SpecialWeeks } from './SpecialWeeks';
 import type { Save, Setup } from './types';
 
@@ -19,18 +19,24 @@ const PERIODS: { value: TargetPeriod; label: string }[] = [
 const PERIOD_WORDS = { week: 'week', two_weeks: 'two weeks', month: 'month' } as const;
 
 // What athletes have to do each period, and the season it applies to.
-export function TargetsSection({ team, setup, save }: { team: MyTeam; setup: Setup; save: Save }) {
+export function TargetsSection({
+  team,
+  setup,
+  save,
+  onPickSeason,
+}: {
+  team: MyTeam;
+  setup: Setup;
+  save: Save;
+  onPickSeason: (seasonId: string | null) => void;
+}) {
   const { scheme } = useTheme();
   const season = setup.season;
   const total = setup.targets.find((target) => target.activity_type_id === null) ?? null;
   const per = PERIOD_WORDS[team.targetPeriod];
 
   if (!season) {
-    return (
-      <Card title="Season">
-        <Muted>This team has no season yet.</Muted>
-      </Card>
-    );
+    return <SeasonsCard team={team} setup={setup} save={save} onPick={onPickSeason} />;
   }
 
   // Empty box = "none". Returns undefined for something that isn't a number.
@@ -42,6 +48,8 @@ export function TargetsSection({ team, setup, save }: { team: MyTeam; setup: Set
 
   return (
     <>
+      <SeasonsCard team={team} setup={setup} save={save} onPick={onPickSeason} />
+
       <Card title="How often" hint="Targets start again at the beginning of each period. Weeks run Monday to Sunday.">
         <Chips
           options={PERIODS}
@@ -81,65 +89,50 @@ export function TargetsSection({ team, setup, save }: { team: MyTeam; setup: Set
       </Card>
 
       <Card
-        title="Required from one activity"
-        hint={`Part of the target that has to come from a specific activity, for example at least 3 credits of Lift every ${per}. Leave empty for none.`}
+        title="By activity"
+        hint={`For example, at least 3 credits of Lift every ${per}, or no more than 5 of Bike. The most is a gentle limit: going over is shown, not blocked. Leave empty for none.`}
       >
         {setup.types.map((type) => {
           const target = setup.targets.find((t) => t.activity_type_id === type.id) ?? null;
+          const min = target?.min_credits ?? 0;
+          const max = target?.max_credits ?? null;
           return (
-            <SavedField
-              key={type.id}
-              label={type.name}
-              saved={target && target.min_credits > 0 ? String(target.min_credits) : ''}
-              placeholder="None"
-              keyboardType="decimal-pad"
-              check={checkCredits}
-              onSave={(text) =>
-                save(
-                  targetWrites.save(team.id, season.id, type.id, target, read(text) ?? 0, target?.max_credits ?? null),
-                )
-              }
-            />
+            <View key={`${season.id}-${type.id}`} style={styles.dates}>
+              <View style={styles.date}>
+                <SavedField
+                  label={`${type.name}: at least`}
+                  saved={min > 0 ? String(min) : ''}
+                  placeholder="None"
+                  keyboardType="decimal-pad"
+                  check={(text) =>
+                    checkCredits(text) ?? (max !== null && (read(text) ?? 0) > max ? 'More than the most' : null)
+                  }
+                  onSave={(text) =>
+                    save(targetWrites.save(team.id, season.id, type.id, target, read(text) ?? 0, max))
+                  }
+                />
+              </View>
+              <View style={styles.date}>
+                <SavedField
+                  label="At most"
+                  saved={max === null ? '' : String(max)}
+                  placeholder="None"
+                  keyboardType="decimal-pad"
+                  check={(text) => {
+                    const value = read(text);
+                    return checkCredits(text) ?? (value != null && value < min ? 'Less than “at least”' : null);
+                  }}
+                  onSave={(text) =>
+                    save(targetWrites.save(team.id, season.id, type.id, target, min, read(text) ?? null))
+                  }
+                />
+              </View>
+            </View>
           );
         })}
       </Card>
 
       <SpecialWeeks team={team} setup={setup} save={save} />
-
-      <Card title="Season" hint="The season sets the range for season totals. Two-week periods count from the Monday of its first week.">
-        <SavedField
-          label="Name"
-          saved={season.name}
-          check={(text) => (text.trim().length < 1 || text.trim().length > 60 ? 'Between 1 and 60 letters' : null)}
-          onSave={(name) => save(seasonWrites.update(season.id, { name }))}
-        />
-        <View style={styles.dates}>
-          <View style={styles.date}>
-            <SavedField
-              label="First day"
-              saved={season.start_date}
-              placeholder="YYYY-MM-DD"
-              keyboardType="numbers-and-punctuation"
-              check={(text) =>
-                !isDate(text) ? 'Like 2026-09-01' : text > season.end_date ? 'After the last day' : null
-              }
-              onSave={(start_date) => save(seasonWrites.update(season.id, { start_date }))}
-            />
-          </View>
-          <View style={styles.date}>
-            <SavedField
-              label="Last day"
-              saved={season.end_date}
-              placeholder="YYYY-MM-DD"
-              keyboardType="numbers-and-punctuation"
-              check={(text) =>
-                !isDate(text) ? 'Like 2027-06-01' : text < season.start_date ? 'Before the first day' : null
-              }
-              onSave={(end_date) => save(seasonWrites.update(season.id, { end_date }))}
-            />
-          </View>
-        </View>
-      </Card>
     </>
   );
 }
@@ -151,8 +144,5 @@ const styles = StyleSheet.create({
   },
   date: {
     flex: 1,
-  },
-  small: {
-    fontSize: fontSize.sm,
   },
 });

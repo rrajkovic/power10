@@ -6,16 +6,18 @@ import { TextField } from '@/components/TextField';
 import { ErrorText, Muted } from '@/components/Typography';
 import { fontSize, fontWeight, spacing, type Palette } from '@/constants/theme';
 import { visibleAccent } from '@/lib/color';
+import { todayInTimeZone } from '@/lib/logging';
 import { periodLabel } from '@/lib/progress';
 import {
   overrideWrites,
   parseCredits,
+  seasonForPeriod,
   useUpcomingPeriods,
   type TargetOverride,
 } from '@/lib/settings';
 import type { MyTeam } from '@/lib/teams';
 import { useTheme, useThemedStyles } from '@/lib/theme';
-import { Card, SmallButton } from './parts';
+import { Card, SavedField, SmallButton } from './parts';
 import type { Save, Setup } from './types';
 
 // How many periods ahead can be planned.
@@ -34,7 +36,10 @@ const PERIOD_WORDS = { week: 'Weeks', two_weeks: 'Two-week blocks', month: 'Mont
 // ahead as you like. Every other period keeps the usual target.
 export function SpecialWeeks({ team, setup, save }: { team: MyTeam; setup: Setup; save: Save }) {
   const styles = useThemedStyles(makeStyles);
-  const periods = useUpcomingPeriods(team, PERIODS_AHEAD);
+  // For a season that hasn't started yet, look at its own weeks.
+  const starts = setup.season?.start_date;
+  const from = starts && starts > todayInTimeZone(team.timeZone) ? starts : undefined;
+  const periods = useUpcomingPeriods(team, PERIODS_AHEAD, from);
   // The start date of the period being edited.
   const [open, setOpen] = useState<string | null>(null);
 
@@ -53,8 +58,8 @@ export function SpecialWeeks({ team, setup, save }: { team: MyTeam; setup: Setup
         <ErrorText>Couldn’t load the coming weeks.</ErrorText>
       ) : (
         periods.data
-          // A special target belongs to a season, so stop at its last day.
-          ?.filter((period) => period.start <= season.end_date)
+          // A special target belongs to a season: only show this one's.
+          ?.filter((period) => seasonForPeriod(setup.seasons, period.start, period.end)?.id === season.id)
           .map((period) => {
             const special =
               setup.overrides.find(
@@ -93,10 +98,49 @@ export function SpecialWeeks({ team, setup, save }: { team: MyTeam; setup: Setup
                       setOpen(null);
                     }}
                     onRemove={() => {
-                      if (special) save(overrideWrites.remove(special.id));
+                      if (special) save(overrideWrites.remove(season.id, period.start));
                       setOpen(null);
                     }}
                   />
+                ) : null}
+                {open === period.start && !special ? (
+                  <Muted style={styles.small}>
+                    Once it’s saved, open it again to change single activities too.
+                  </Muted>
+                ) : null}
+                {open === period.start && special ? (
+                  <View style={styles.editor}>
+                    <Muted style={styles.small}>
+                      From one activity, this time only. Empty = the usual amount; 0 = none.
+                    </Muted>
+                    {setup.types.map((type) => {
+                      const usualTarget =
+                        setup.targets.find((target) => target.activity_type_id === type.id) ?? null;
+                      const own =
+                        setup.overrides.find(
+                          (o) => o.period_start === period.start && o.activity_type_id === type.id,
+                        ) ?? null;
+                      return (
+                        <SavedField
+                          key={type.id}
+                          label={type.name}
+                          saved={own ? String(own.min_credits) : ''}
+                          placeholder={`Usual (${usualTarget?.min_credits || 'none'})`}
+                          keyboardType="decimal-pad"
+                          check={(text) =>
+                            text.trim() && parseCredits(text) === null ? 'A number, or leave it empty' : null
+                          }
+                          onSave={(text) =>
+                            save(
+                              overrideWrites.saveActivity(
+                                team.id, season.id, period.start, type.id, own, usualTarget, parseCredits(text),
+                              ),
+                            )
+                          }
+                        />
+                      );
+                    })}
+                  </View>
                 ) : null}
               </View>
             );

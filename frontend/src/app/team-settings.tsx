@@ -31,7 +31,9 @@ const SECTIONS: { value: Section; label: string }[] = [
 export default function TeamSettings() {
   const { scheme } = useTheme();
   const { currentTeam } = useTeams();
-  const setup = useTeamSetup(currentTeam);
+  // The season shown under Targets; null = the current one.
+  const [seasonId, setSeasonId] = useState<string | null>(null);
+  const setup = useTeamSetup(currentTeam, seasonId);
   const change = useSettingsChange();
   const [section, setSection] = useState<Section>('team');
 
@@ -69,7 +71,12 @@ export default function TeamSettings() {
             ) : section === 'credits' ? (
               <CreditsSection team={currentTeam} setup={setup.data} save={change.mutate} />
             ) : (
-              <TargetsSection team={currentTeam} setup={setup.data} save={change.mutate} />
+              <TargetsSection
+                team={currentTeam}
+                setup={setup.data}
+                save={change.mutate}
+                onPickSeason={setSeasonId}
+              />
             )
           ) : null}
         </View>

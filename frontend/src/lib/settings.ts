@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Database } from './database.types';
 import { todayInTimeZone } from './logging';
 import { addDays, progressKey } from './progress';
@@ -22,10 +22,12 @@ export type RuleKind = Database['public']['Enums']['credit_rule_kind'];
 const setupKey = ['team_setup'] as const;
 
 // Everything the settings screen shows, in one go.
-export function useTeamSetup(team: MyTeam | null) {
+// `seasonId` picks the season whose targets to load; null = the current one.
+export function useTeamSetup(team: MyTeam | null, seasonId: string | null = null) {
   return useQuery({
-    queryKey: [...setupKey, team?.id],
+    queryKey: [...setupKey, team?.id, seasonId],
     enabled: !!team,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const teamId = team!.id;
       const [types, intensities, rules, seasons] = await Promise.all([
@@ -33,25 +35,21 @@ export function useTeamSetup(team: MyTeam | null) {
           .from('activity_types')
           .select('*')
           .eq('team_id', teamId)
-          .is('archived_at', null)
           .order('sort_order'),
-        supabase
-          .from('intensities')
-          .select('*')
-          .eq('team_id', teamId)
-          .is('archived_at', null)
-          .order('sort_order'),
+        supabase.from('intensities').select('*').eq('team_id', teamId).order('sort_order'),
         supabase.from('credit_rules').select('*').eq('team_id', teamId),
-        supabase.from('seasons').select('*').eq('team_id', teamId).order('start_date', { ascending: false }),
+        supabase.from('seasons').select('*').eq('team_id', teamId).order('start_date'),
       ]);
       const error = types.error ?? intensities.error ?? rules.error ?? seasons.error;
       if (error) throw error;
 
-      // The season that contains today, otherwise the most recent one.
+      // The season asked for, or the one that contains today, otherwise the
+      // most recent one.
       const today = todayInTimeZone(team!.timeZone);
       const season =
+        seasons.data!.find((s) => s.id === seasonId) ??
         seasons.data!.find((s) => s.start_date <= today && today <= s.end_date) ??
-        seasons.data![0] ??
+        seasons.data!.at(-1) ??
         null;
 
       let targets: Target[] = [];
@@ -68,9 +66,13 @@ export function useTeamSetup(team: MyTeam | null) {
       }
 
       return {
-        types: types.data!,
-        intensities: intensities.data!,
+        types: types.data!.filter((type) => !type.archived_at),
+        intensities: intensities.data!.filter((intensity) => !intensity.archived_at),
+        archivedTypes: types.data!.filter((type) => type.archived_at),
+        archivedIntensities: intensities.data!.filter((intensity) => intensity.archived_at),
         rules: rules.data!,
+        // Oldest first.
+        seasons: seasons.data!,
         season,
         targets,
         overrides,
@@ -98,6 +100,7 @@ function useAfterChange() {
 // Turns a database error into something a person can act on.
 function friendly(error: { code?: string; message: string }): Error {
   if (error.code === '23505') return new Error('That name is already in use');
+  if (error.code === '23P01') return new Error('Two seasons can’t cover the same days');
   if (error.code === '23514') return new Error('That value isn’t allowed');
   return new Error(error.message);
 }
@@ -118,6 +121,12 @@ export function useSettingsChange() {
 // ---------------------------------------------------------------------------
 // The writes. Each returns the query to run, for useSettingsChange.
 // ---------------------------------------------------------------------------
+
+// Several writes at once: reports the first problem, if any.
+async function firstError(writes: PromiseLike<{ error: { code?: string; message: string } | null }>[]) {
+  const results = await Promise.all(writes);
+  return { error: results.find((result) => result.error)?.error ?? null };
+}
 
 export const teamWrites = {
   update: (teamId: string, changes: Tables['teams']['Update']) => () =>
@@ -149,6 +158,13 @@ export const activityWrites = {
   // "Deleting" hides it from the logging form; old workouts keep it.
   archive: (id: string) => () =>
     supabase.from('activity_types').update({ archived_at: new Date().toISOString() }).eq('id', id),
+  restore: (id: string) => () =>
+    supabase.from('activity_types').update({ archived_at: null }).eq('id', id),
+  // Saves the order they appear in the logging form.
+  reorder: (ids: string[]) => () =>
+    firstError(
+      ids.map((id, index) => supabase.from('activity_types').update({ sort_order: index + 1 }).eq('id', id)),
+    ),
 };
 
 export const intensityWrites = {
@@ -158,6 +174,12 @@ export const intensityWrites = {
     supabase.from('intensities').update({ name: name.trim() }).eq('id', id),
   archive: (id: string) => () =>
     supabase.from('intensities').update({ archived_at: new Date().toISOString() }).eq('id', id),
+  restore: (id: string) => () =>
+    supabase.from('intensities').update({ archived_at: null }).eq('id', id),
+  reorder: (ids: string[]) => () =>
+    firstError(
+      ids.map((id, index) => supabase.from('intensities').update({ sort_order: index + 1 }).eq('id', id)),
+    ),
 };
 
 export type RuleValues = {
@@ -193,6 +215,16 @@ export const ruleWrites = {
 export const seasonWrites = {
   update: (id: string, changes: { name?: string; start_date?: string; end_date?: string }) => () =>
     supabase.from('seasons').update(changes).eq('id', id),
+  // Starts with a copy of another season's targets.
+  add: (teamId: string, v: { name: string; start: string; end: string }, copyFrom: string | null) => () =>
+    supabase.rpc('add_season', {
+      team: teamId,
+      season_name: v.name,
+      first_day: v.start,
+      last_day: v.end,
+      copy_targets_from: copyFrom ?? undefined,
+    }),
+  remove: (id: string) => () => supabase.from('seasons').delete().eq('id', id),
 };
 
 export const targetWrites = {
@@ -248,20 +280,66 @@ export const overrideWrites = {
             ...row,
           });
     },
-  // Back to the usual target.
-  remove: (id: string) => () => supabase.from('target_overrides').delete().eq('id', id),
+  // How much has to come from one activity in that period only. Null = the
+  // usual amount; 0 = nothing that period.
+  saveActivity:
+    (
+      teamId: string,
+      seasonId: string,
+      periodStart: string,
+      activityTypeId: string,
+      existing: TargetOverride | null,
+      usual: Target | null,
+      minCredits: number | null,
+    ) =>
+    () => {
+      if (minCredits === null) {
+        return existing
+          ? supabase.from('target_overrides').delete().eq('id', existing.id)
+          : Promise.resolve({ error: null });
+      }
+      // The usual maximum still applies, unless this asks for more than that.
+      const usualMax = usual?.max_credits ?? null;
+      const row = {
+        min_credits: minCredits,
+        max_credits: usualMax !== null && usualMax >= minCredits ? usualMax : null,
+      };
+      return existing
+        ? supabase.from('target_overrides').update(row).eq('id', existing.id)
+        : supabase.from('target_overrides').insert({
+            team_id: teamId,
+            season_id: seasonId,
+            period_start: periodStart,
+            activity_type_id: activityTypeId,
+            ...row,
+          });
+    },
+  // Back to the usual target, including what's set per activity.
+  remove: (seasonId: string, periodStart: string) => () =>
+    supabase.from('target_overrides').delete().eq('season_id', seasonId).eq('period_start', periodStart),
 };
 
+// The season a target period belongs to: the one its first day is in, or one
+// that starts partway through it. (Same rule as season_for_period.)
+export function seasonForPeriod(seasons: Season[], start: string, end: string): Season | null {
+  return (
+    seasons.find((s) => s.start_date <= start && start <= s.end_date) ??
+    seasons.find((s) => s.start_date > start && s.start_date <= end) ??
+    null
+  );
+}
+
 // The current period and the ones after it, so targets can be set in advance.
-export function useUpcomingPeriods(team: MyTeam | null, count: number) {
+// Pass a day to start from a later period instead.
+export function useUpcomingPeriods(team: MyTeam | null, count: number, from?: string) {
   return useQuery({
-    queryKey: [...setupKey, 'periods', team?.id, team?.targetPeriod, count],
+    queryKey: [...setupKey, 'periods', team?.id, team?.targetPeriod, count, from],
     enabled: !!team,
     queryFn: async () => {
       const periods: { start: string; end: string; isCurrent: boolean }[] = [];
       // Each period is found from the day after the previous one ends, so
       // this works the same for weeks, two-week blocks and months.
-      let day: string | undefined;
+      let day: string | undefined = from;
       for (let i = 0; i < count; i++) {
         const { data, error } = await supabase.rpc('team_period', {
           team: team!.id,
@@ -271,7 +349,7 @@ export function useUpcomingPeriods(team: MyTeam | null, count: number) {
         if (error) throw error;
         const period = data[0];
         if (!period?.period_start) break;
-        periods.push({ start: period.period_start, end: period.period_end, isCurrent: i === 0 });
+        periods.push({ start: period.period_start, end: period.period_end, isCurrent: period.is_current });
         day = addDays(period.period_end, 1);
       }
       return periods;
