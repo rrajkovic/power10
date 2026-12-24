@@ -10,27 +10,26 @@ Power10 started as a web app for Penn Lightweight Rowing, where about 40 athlete
 
 **Built**
 
-- **Accounts:** sign-up with an emailed code, sign-in, password reset.
-- **Teams:** create a team or join one with an invite code; athlete, coach and admin roles.
+- **Accounts:** sign-up with an emailed code, sign-in, password reset, a second email, deleting your account.
+- **Teams:** create teams or join them with an invite link or code; athlete, coach and admin roles. A team can require a school email.
 - **Credits:** each team defines what counts and how much, per session, per minute or per distance, by activity and intensity.
-- **Targets:** weekly, two-week or monthly goals per team, with an optional cap.
+- **Targets:** weekly, two-week or monthly goals per team, with an optional cap, also per activity. Each season has its own.
 - **Home:** your progress for the period, the team's total, and a leaderboard you can switch between credits, minutes and distance.
-- **Team view:** how many athletes are on target; coaches and admins also see who isn't yet.
+- **Team view:** how many athletes are on target; coaches and admins also see who isn't yet, and can nudge them. Plus the season's hit rate and everyone's streaks.
 - **Logging:** activity, intensity, day, time, distance and notes, with a live credits preview. Coaches can log for one athlete, several, or the whole team.
 - **AI photo logging:** photograph an erg monitor, watch or fitness app and the form fills itself in. After saving, the workout is checked against its photo and mismatches are flagged for a coach.
 - **Flag review:** athletes confirm or correct a flagged workout; coaches approve, reject or fix it.
 - **Feed:** the team's workouts with photos, emoji reactions and comments; filter to yourself or chosen teammates; edit or delete your own.
 - **Team settings:** admins set the team's name and colors, activities and intensities, credit rules, targets, and how far back athletes can log or edit.
-- **Members and invites:** the roster, changing roles, removing people, leaving a team, and shareable invite codes.
-- **Profile:** your name, light/dark choice, switching between teams, changing your password.
-- **Calendar:** tests, races and scheduled workouts in a month view; athletes log a scheduled workout in one tap, and coaches see who has done it.
+- **Members and invites:** the roster, changing roles, removing people, leaving a team, and shareable invites.
+- **Profile:** your name and photo, emails, notifications, light/dark choice, switching between teams, changing your password.
+- **Calendar:** tests, races and scheduled workouts in a month view; events can repeat; athletes log a scheduled workout in one tap, and coaches see who has done it.
+- **Notifications:** comments, reactions, flagged workouts, calendar reminders and nudges, each with its own switch. Receiving them needs an installed build (see below).
 - **Look and feel:** light and dark themes, and each team's own colors.
 
 **Planned**
 
-- Push notifications
 - Sign in with Google and Apple
-- School-email requirement for teams
 
 ## Tech stack
 
@@ -62,7 +61,7 @@ frontend/            The Expo app
   src/lib/           Data access, auth, theme, helpers
 supabase/
   migrations/        Database schema, security rules and functions
-  functions/         Edge Functions (AI photo reading and checking)
+  functions/         Edge Functions (photo reading and checking, emails, notifications, deleting accounts)
   tests/             Database tests
   seed.sql           Demo data for local development
 docs/                Product decisions and schema notes
@@ -103,6 +102,22 @@ supabase functions serve --env-file supabase/functions/.env
 ```
 
 Without a key, everything else works and the photo features report that they aren't set up.
+
+### Background work (optional)
+
+Every minute the database checks for notifications to send and photo checks to retry, and calls the `background` function if there are any. It does nothing until both sides share a secret:
+
+1. Put any long random text in `BACKGROUND_SECRET` in `supabase/functions/.env`, and serve the functions as above.
+2. Run this in the SQL editor of Supabase Studio (`http://127.0.0.1:54323`):
+
+```sql
+select vault.create_secret('http://kong:8000', 'project_url');
+select vault.create_secret('the same random text', 'background_secret');
+```
+
+On a hosted project, `project_url` is the project's own URL, `BACKGROUND_SECRET` is set with `supabase secrets set`, and confirming second emails also needs `RESEND_API_KEY` and `EMAIL_FROM`.
+
+To receive notifications, the app has to be a development or store build linked to an Expo project (`eas init`, then `eas build`), with Apple and Google push credentials.
 
 ## Development
 

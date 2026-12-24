@@ -221,7 +221,7 @@ A member who no longer has a verified email matching the team's domains gets **2
   1. The exact same photo file is already on another workout of the team (compared by fingerprint).
   2. Another workout's photos read as exactly the same time **and** distance. That can be a coincidence, so only then are the two sets of pictures compared by the AI, and it's flagged only if they show the same picture.
   Either way the workout is flagged as "Possibly a reused photo", naming the other workout, and a coach decides. Two athletes legitimately sharing one screen (a crew boat) will be flagged too; the coach approves it.
-- Not built yet: a background job that retries waiting checks. **Open**
+- **Stuck checks:** a job on the server looks every minute for checks that never ran or stopped halfway, and runs them again. A missing or wrong Gemini key doesn't use up a try. **Decided**
 
 ## Joining a team
 
@@ -253,10 +253,10 @@ A member who no longer has a verified email matching the team's domains gets **2
 - The photo-check label (Verified, Checking photo, Flagged, Rejected) is shown only to the workout's athlete and to admins. A rejected workout disappears from everyone else's feed. **Decided**
 - You can edit your own comments; an edited comment says "edited". **Decided**
 - **Live updates:** when a teammate logs or changes a workout, comments or reacts, the Feed (and the totals on Home) update by themselves within a second or so. The exception is someone else deleting something, which shows after your next refresh. **Decided**
-- Deleting a workout also deletes its photo files, and so does deleting a team. (Deleting an account still leaves files behind; that comes with account deletion.) **Decided**
+- Deleting a workout also deletes its photo files, and so does deleting a team or an account. **Decided**
 - A link straight to a tab (for example a notification pointing at the Feed) opens that tab. Without one, the app opens on Home. **Decided**
 - Push notifications for comments and reactions. **Decided**
-- Users can turn notification types off in settings. **Proposed**
+- Users can turn notification types off in Profile. **Decided**
 
 ## Navigation and Home
 
@@ -303,26 +303,38 @@ The Calendar tab, first version:
 - Below the grid: what's on the selected day, then everything in that month in date order. Taper, race and test weeks from team settings appear in the month list too, with their target. **Decided**
 - **Events** are one of Workout, Test, Race or Other, with a name, a date, an optional time and optional details. A workout can also say which activity and intensity to log it as. **Decided**
 - The date is picked from a small month. The time is picked by tapping the hour and AM or PM; minutes are one tap for :00, :15, :30 and :45, or any minute typed into a small box. **Decided**
-- **Repeating:** when adding, an event can repeat every day, every week or every 2 weeks until a chosen day (at most 100 at a time). It's saved as one ordinary event per date, so each can be edited or removed on its own; deleting offers "only this one" or "this and later ones". Editing changes one event, not the series. **Decided**
+- **Repeating:** when adding, an event can repeat every day, every week or every 2 weeks until a chosen day (at most 100 at a time). It's saved as one ordinary event per date, so each can be edited or removed on its own; deleting offers "only this one" or "this and later ones". Editing offers "only this one", "this and later ones" or "all of them"; moving the date moves the others by as many days. **Decided**
 - Everyone on the team can see the calendar and open an event. Only coaches and admins can add, edit or delete. **Decided**
 - **Logging a scheduled workout:** on the day or afterwards, an event shows "Log this workout". It opens the logging form with the activity, intensity and day filled in, and the saved workout is linked to the event. Logging against an event is optional; a workout can always be logged the normal way. **Decided**
 - **Already logged it?** If you logged a workout on the event's day the normal way, the event offers to link it. A link to your own workout can be taken off again ("Unlink"). **Decided**
 - An event lists who has done it and how long they logged. Coaches and admins also see "3 of 13 athletes" (coaches who did it are listed but aren't counted). Deleting an event keeps the workouts logged for it. **Decided**
-- **Today on Home:** anything on the calendar today, and a test or race tomorrow, shows at the top of Home. This stands in for reminders until the app can send notifications. **Decided**
+- **Today on Home:** anything on the calendar today, and a test or race tomorrow, shows at the top of Home. Phone notifications add a reminder the evening before (see Notifications). **Decided**
 - **Coming up** (Team tab): the next test or race with a countdown ("in 12 days"), and today's scheduled workouts. Hidden when there's neither. **Decided**
-- Not built yet: reminders as phone notifications (needs push notifications, which need the Apple developer setup), and changing a whole repeating series at once. **Open**
 
 ## Profile
 
 The Profile tab, first version:
 
 - **Name:** what teammates see on the leaderboard and feed. **Decided**
-- **Email:** shown, not editable yet. Changing it and adding a school email need the email-verification functions, which aren't built. **Open**
+- **Photo:** pick one from your library; it's cropped to a square. Without one, teammates see your initials. Only teammates can open it. **Decided**
+- **Emails:** your main email and one second email. Add or change either by typing the code sent to it; swap the two; remove the second. If the main one looks like a school email and there's no second one, the app suggests adding a personal backup. **Decided**
 - **Appearance:** Same as phone (default), Light or Dark. Remembered on the device, not on the account, so a phone and a laptop can differ. On phones the system's own parts (tab bar, menus, keyboard) follow the choice too. **Decided**
-- **Your teams:** every team you're on with your role; tap one to switch. Leaving is under Members on the Team tab. **Decided**
+- **Your teams:** every team you're on with your role; tap one to switch. Join or create another team from here. Leaving is under Members on the Team tab. **Decided**
 - **Password:** change it by typing the new one twice (at least 8 characters). **Decided**
 - **Sign out.** **Decided**
-- Not built yet: joining or creating another team while already on one, notification preferences (there are no notifications yet), a profile photo, and deleting your account. **Open**
+- **Notifications:** a switch for each kind, on by default. Saved on the account, so it holds on every phone. **Decided**
+- **Delete account:** "delete" has to be typed in. It removes the account and everything the person added, including their workouts (so past team totals go down) and photo files. A team with nobody else on it is deleted too. If you're the only coach of a team with other people on it, make someone else a coach first. **Proposed**
+
+## Notifications
+
+Sent to phones only. Everything waits in a queue in the database and goes out within about a minute.
+
+- **Comments and reactions** on your workout, from someone else. Taking a reaction back and giving it again doesn't send another. **Decided**
+- **Workout checks:** a photo check flags your workout, or a coach rejects it. **Proposed**
+- **Calendar reminders:** at 6 pm in the team's time zone, everyone on the team hears what's on tomorrow, in one message. **Proposed**
+- **Nudge:** in the Team tab's "Still to go" list, coaches and admins can remind someone who hasn't hit this period's target. At most one per person every 24 hours, whoever sends it. The button says so if the person has no phone set up or turned nudges off. **Proposed**
+- Tapping a notification opens the workout, event or list it's about. **Decided**
+- Receiving them needs an installed build of the app set up with Expo, Apple and Google; Expo Go on Android and browsers can't. **Note**
 
 ## Members and invites
 
@@ -330,22 +342,23 @@ Opened from the Team tab by anyone on the team.
 
 - **Roster:** coaches, then athletes, with an "Admin" badge on athlete admins. Everyone can see it. **Decided**
 - **Managing a member** (tap them): Make coach, Make athlete, Make admin, Remove admin, Remove from team. Only the buttons that person is allowed to use are shown, following the Roles rules above; the database enforces them either way. Removing asks twice. A removed member's workouts stay in the team's history. **Decided**
-- **Invite codes** (admins only): one for athletes and one for coaches, with Share (the phone's share sheet; on the web it copies) and Reset. Resetting makes the old code stop working at once and doesn't affect people already on the team. The share message tells the person to open the app, choose "Join a team" and enter the code. **Decided**
+- **Invite codes** (admins only): one for athletes and one for coaches, with Share (the phone's share sheet; on the web it copies) and Reset. Resetting makes the old code stop working at once and doesn't affect people already on the team. The share message has a link that opens the app on the join screen (after signing up, if needed), and the code to type in instead. **Decided**
 - **Leave this team:** at the bottom, for everyone; asks twice. Afterwards the app moves to your next team, or to "join or create a team". **Decided**
-- Not built yet: invite links that open the app directly (codes only for now), and showing members who are locked out for not having a school email. **Open**
+- **School email** (admins only, on teams that require one): each member shows their confirmed school email, or the day their 2 weeks run out. People who ran out of time are listed as **Locked out**, with Remove. **Decided**
+- Opening a link without the app installed needs a website address (`EXPO_PUBLIC_WEB_URL`); until there is one, shared links only work on phones that have the app. **Open**
 
 ## Team settings
 
 Opened from the Team tab by coaches and admins. Five sections; every change is saved on its own, straight away.
 
-- **Team:** name, main color and optional second color (tap a preset swatch, or type any color as a hex code like `#0033A0`), time zone (typed as a name like `America/New_York`). **Decided**
-- **Activities:** rename, add, archive, and switch "needs a photo" on or off, for activities and for intensities. Archiving takes something out of the logging form; workouts already logged keep it. The Custom activity can't be archived. A new activity starts at 1 credit per 10 minutes. **Decided**
+- **Team:** name, main color and optional second color (tap a preset swatch, or type any color as a hex code like `#0033A0`), time zone (typed as a name like `America/New_York`), and the school-email requirement with its list of email endings. **Decided**
+- **Activities:** rename, add, reorder, archive, bring back, and switch "needs a photo" on or off, for activities and for intensities. Archiving takes something out of the logging form; workouts already logged keep it. The Custom activity can't be archived. A new activity starts at 1 credit per 10 minutes. **Decided**
 - **Credits:** each activity has a usual rule and can have a different rule for any intensity. A rule is per time (credits for every N minutes), per session, or per distance (credits for every N km). A new intensity rule starts as a copy of the usual one. A change only affects workouts logged from then on. **Decided**
-- **Targets:** how often (week, 2 weeks, month); required credits; an optional maximum; an optional minimum from one activity ("at least 3 credits of Lift"); and the current season's name and dates. **Decided**
-- **Taper, race and test weeks:** the Targets section lists the current period and the next eleven. Any of them can be given its own target, labelled Taper, Race, Test or a name of your choice, with its own required credits and optional maximum. They can be set as far ahead as the list goes, changed, or put back to the usual target. The special target replaces the usual one for that period only (including the maximum: leave it empty for none). Home, the leaderboard and "who's on target" all use it automatically. **Decided**
+- **Targets:** how often (week, 2 weeks, month); required credits; an optional maximum; and for each activity an optional minimum ("at least 3 credits of Lift") and maximum. Going over a maximum is shown, never blocked. **Decided**
+- **Seasons:** add, rename, change dates, delete. Each has its own targets; a new one starts with a copy of the ones you're looking at. Two seasons can't cover the same day. A week belongs to the season its Monday is in, or to one that starts partway through it. **Proposed**
+- **Taper, race and test weeks:** the Targets section lists the current period and the next eleven. Any of them can be given its own target, labelled Taper, Race, Test or a name of your choice, with its own required credits and optional maximum. They can be set as far ahead as the list goes, changed, or put back to the usual target. Once saved, it can also have its own amount for single activities. The special target replaces the usual one for that period only (including the maximum: leave it empty for none). Home, the leaderboard and "who's on target" all use it automatically. **Decided**
 - **Rules:** how far back athletes can log, and change or delete (moved here from the Team tab). **Decided**
 - **Delete team:** at the bottom of the Team section, shown only to people with coach rights (coaches; or athlete admins while the team has no coach). It says how many members lose access, and the team's name has to be typed in before the button works. It removes the team, every workout, comment, target and setting, and the photo files. It can't be undone. **Decided**
-- Not built yet: changing the order activities appear in the logging form, bringing an archived activity back, a maximum per activity, a special week's target for one activity, and several seasons. **Open**
 
 ## Team tab
 
@@ -354,8 +367,8 @@ First version, top to bottom:
 - **Missed target** (coaches and admins only): how many athletes missed the target in a given week and who they are, sorted by how far short (no sessions at the bottom), using that week's own target (taper weeks included). ‹ › to look at any week. For the current week it shows who is still behind, with a **Nudge** button (push notification). Coaches don't count. **Decided**
 - **Needs review** (coaches and admins only): sessions the AI flagged, approve or reject in one tap. **Decided**
 - **Coming up:** the next test or race with a countdown, and today's scheduled workouts (who has done one is on the event itself). **Decided**
-- **Target hit rate:** % of athletes on target, week by week across the season. **Decided**
-- **Streaks:** weeks in a row on target, per athlete. **Decided**
+- **Target hit rate:** % of athletes on target, week by week across the season, one bar per target period; tap a bar to read it. The season average leaves out the current period, which isn't over. Everyone on the team sees it. **Decided**
+- **Streaks:** weeks in a row on target, per athlete, longest first. Only running streaks are listed, so it never names who missed the target. Hidden, like the hit rate, when the team has no target. **Decided**
 - **Members and invites:** the roster and invite codes; managing them is for admins. **Decided**
 - Later: athlete drill-down, load warnings (sudden volume jumps), team challenges, erg test board, a season view of missed weeks per athlete. **Note**
 
