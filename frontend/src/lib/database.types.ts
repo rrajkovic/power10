@@ -135,6 +135,25 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"email_codes": {
+                  Row: {
+                    "attempts": number,"code_hash": string,"day_started": string,"email": string,"expires_at": string,"sent_at": string,"sent_today": number,"user_id": string
+                  }
+                  Insert: {
+                    "attempts"?: number,"code_hash": string,"day_started"?: string,"email": string,"expires_at": string,"sent_at"?: string,"sent_today"?: number,"user_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"code_hash"?: string,"day_started"?: string,"email"?: string,"expires_at"?: string,"sent_at"?: string,"sent_today"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "email_codes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"intensities": {
                   Row: {
                     "archived_at": string | null,"created_at": string,"id": string,"name": string,"sort_order": number,"team_id": string
@@ -204,6 +223,25 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_outbox": {
+                  Row: {
+                    "attempts": number,"body": string,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"id": string,"kind": Database["public"]['Enums']["notification_kind"],"path": string,"sent_at": string | null,"title": string,"user_id": string
+                  }
+                  Insert: {
+                    "attempts"?: number,"body": string,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["notification_kind"],"path"?: string,"sent_at"?: string | null,"title": string,"user_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"body"?: string,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["notification_kind"],"path"?: string,"sent_at"?: string | null,"title"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_outbox_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notification_settings": {
                   Row: {
                     "enabled": boolean,"kind": Database["public"]['Enums']["notification_kind"],"user_id": string
@@ -217,6 +255,37 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "notification_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"nudges": {
+                  Row: {
+                    "sent_at": string,"sent_by": string | null,"team_id": string,"user_id": string
+                  }
+                  Insert: {
+                    "sent_at"?: string,"sent_by"?: string | null,"team_id": string,"user_id": string
+                  }
+                  Update: {
+                    "sent_at"?: string,"sent_by"?: string | null,"team_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "nudges_sent_by_fkey"
+      columns: ["sent_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "nudges_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "nudges_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -511,7 +580,15 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "apply_verification":
+            "account_photo_paths":
+{ Args: { "member": string }; Returns: {
+              "storage_path": string
+            }[]
+                           },
+"add_season":
+{ Args: { "copy_targets_from"?: string,"first_day": string,"last_day": string,"season_name": string,"team": string }; Returns: string
+                           },
+"apply_verification":
 { Args: { "check_engine"?: string,"check_id": string,"check_note"?: string,"check_result"?: Json,"check_verdict": Database["public"]['Enums']["check_verdict"] }; Returns: undefined
                            },
 "calculate_credits":
@@ -526,6 +603,14 @@ isOneToOne: false
 "can_see_member_email":
 { Args: { "addr": string,"owner": string }; Returns: boolean
                            },
+"claim_notifications":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "body": string,"id": string,"path": string,"title": string,"tokens": (string)[]
+            }[]
+                           },
+"confirm_email_code":
+{ Args: { "member": string,"typed": string }; Returns: string
+                           },
 "confirm_flagged_session":
 { Args: { "note"?: string,"session": string }; Returns: undefined
                            },
@@ -534,6 +619,9 @@ isOneToOne: false
                            },
 "correct_flagged_session":
 { Args: { "new_activity_type_id": string,"new_distance_meters": number,"new_duration_seconds": number,"new_intensity_id": string,"note"?: string,"session": string }; Returns: undefined
+                           },
+"create_email_code":
+{ Args: { "addr": string,"member": string }; Returns: string
                            },
 "create_team":
 { Args: { "creator_role"?: Database["public"]['Enums']["member_role"],"team_name": string,"team_time_zone"?: string }; Returns: string
@@ -604,8 +692,16 @@ isOneToOne: false
               "avatar_path": string,"credits": number,"distance_meters": number,"minutes": number,"name": string,"role": Database["public"]['Enums']["member_role"],"sessions": number,"user_id": string
             }[]
                            },
+"leave_all_teams":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "leave_team":
 { Args: { "team": string }; Returns: undefined
+                           },
+"locked_out_members":
+{ Args: { "team": string }; Returns: {
+              "locked_since": string,"name": string,"role": Database["public"]['Enums']["member_role"],"user_id": string
+            }[]
                            },
 "meets_email_requirement":
 { Args: { "member": string,"team": string }; Returns: boolean
@@ -625,10 +721,21 @@ isOneToOne: false
               "activity_name": string,"activity_type_id": string,"athlete_response": Database["public"]['Enums']["athlete_response"],"credits": number,"custom_label": string,"distance_meters": number,"duration_seconds": number,"flag_note": string,"id": string,"intensity_id": string,"intensity_name": string,"photo_paths": (string)[],"session_date": string
             }[]
                            },
+"my_locked_teams":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "allowed_domains": (string)[],"team_id": string,"team_name": string
+            }[]
+                           },
 "my_type_progress":
 { Args: { "day"?: string,"team": string }; Returns: {
               "activity_type_id": string,"credits": number,"max_credits": number,"min_credits": number,"name": string
             }[]
+                           },
+"notify":
+{ Args: { "member": string,"message_body": string,"message_title": string,"once_key"?: string,"open_path"?: string,"what": Database["public"]['Enums']["notification_kind"] }; Returns: boolean
+                           },
+"nudge":
+{ Args: { "member": string,"team": string }; Returns: string
                            },
 "own_flagged_session":
 { Args: { "session": string }; Returns: {
@@ -675,6 +782,9 @@ isOneToOne: false
 "period_target":
 { Args: { "activity_type"?: string,"p_start": string,"team": string }; Returns: Record<string, unknown>
                            },
+"queue_event_reminders":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "refresh_grace":
 { Args: { "member": string,"team": string }; Returns: undefined
                            },
@@ -704,8 +814,26 @@ isOneToOne: false
 "review_session":
 { Args: { "approve": boolean,"note"?: string,"session": string }; Returns: undefined
                            },
+"run_background_work":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "season_at":
 { Args: { "d": string,"team": string }; Returns: {
+              "created_at": string,
+"end_date": string,
+"id": string,
+"name": string,
+"start_date": string,
+"team_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "seasons"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"season_for_period":
+{ Args: { "p_start": string,"team": string }; Returns: {
               "created_at": string,
 "end_date": string,
 "id": string,
@@ -746,6 +874,11 @@ isOneToOne: false
               "avatar_path": string,"name": string,"streak": number,"user_id": string
             }[]
                            },
+"stuck_checks":
+{ Args: { "how_many"?: number }; Returns: {
+              "session_id": string
+            }[]
+                           },
 "target_hit_rate":
 { Args: { "team": string }; Returns: {
               "athletes": number,"on_target": number,"period_end": string,"period_start": string
@@ -764,12 +897,15 @@ isOneToOne: false
 "team_today":
 { Args: { "team": string }; Returns: string
                            },
+"update_event_series":
+{ Args: { "event": string,"new_activity_type_id"?: string,"new_date": string,"new_description"?: string,"new_intensity_id"?: string,"new_kind": Database["public"]['Enums']["calendar_event_kind"],"new_start_time"?: string,"new_title": string,"whole_series": boolean }; Returns: number
+                           },
 "week_monday":
 { Args: { "d": string }; Returns: string
                            }
           }
           Enums: {
-            "athlete_response": "confirmed"|"corrected","calendar_event_kind": "test"|"race"|"workout"|"other","check_status": "queued"|"running"|"done"|"failed","check_verdict": "passed"|"flagged","credit_rule_kind": "per_session"|"per_time"|"per_distance","email_kind": "primary"|"secondary","member_role": "coach"|"athlete","notification_kind": "comment"|"reaction","period_kind": "week"|"two_weeks"|"month"|"season","photo_source": "camera"|"gallery","push_platform": "ios"|"android"|"web","target_period": "week"|"two_weeks"|"month","time_window": "forever"|"days"|"week"|"month","verification_status": "not_needed"|"pending"|"passed"|"flagged"|"rejected"
+            "athlete_response": "confirmed"|"corrected","calendar_event_kind": "test"|"race"|"workout"|"other","check_status": "queued"|"running"|"done"|"failed","check_verdict": "passed"|"flagged","credit_rule_kind": "per_session"|"per_time"|"per_distance","email_kind": "primary"|"secondary","member_role": "coach"|"athlete","notification_kind": "comment"|"reaction"|"flag"|"reminder"|"nudge","period_kind": "week"|"two_weeks"|"month"|"season","photo_source": "camera"|"gallery","push_platform": "ios"|"android"|"web","target_period": "week"|"two_weeks"|"month","time_window": "forever"|"days"|"week"|"month","verification_status": "not_needed"|"pending"|"passed"|"flagged"|"rejected"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -889,7 +1025,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "athlete_response": ["confirmed", "corrected"],"calendar_event_kind": ["test", "race", "workout", "other"],"check_status": ["queued", "running", "done", "failed"],"check_verdict": ["passed", "flagged"],"credit_rule_kind": ["per_session", "per_time", "per_distance"],"email_kind": ["primary", "secondary"],"member_role": ["coach", "athlete"],"notification_kind": ["comment", "reaction"],"period_kind": ["week", "two_weeks", "month", "season"],"photo_source": ["camera", "gallery"],"push_platform": ["ios", "android", "web"],"target_period": ["week", "two_weeks", "month"],"time_window": ["forever", "days", "week", "month"],"verification_status": ["not_needed", "pending", "passed", "flagged", "rejected"]
+            "athlete_response": ["confirmed", "corrected"],"calendar_event_kind": ["test", "race", "workout", "other"],"check_status": ["queued", "running", "done", "failed"],"check_verdict": ["passed", "flagged"],"credit_rule_kind": ["per_session", "per_time", "per_distance"],"email_kind": ["primary", "secondary"],"member_role": ["coach", "athlete"],"notification_kind": ["comment", "reaction", "flag", "reminder", "nudge"],"period_kind": ["week", "two_weeks", "month", "season"],"photo_source": ["camera", "gallery"],"push_platform": ["ios", "android", "web"],"target_period": ["week", "two_weeks", "month"],"time_window": ["forever", "days", "week", "month"],"verification_status": ["not_needed", "pending", "passed", "flagged", "rejected"]
           }
         }
 } as const
